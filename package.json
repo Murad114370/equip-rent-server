@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/dev.js",
-    "start": "node src/dev.js"
+    "start": "node src/dev.js",
+    "seed": "node src/seed/seedEquipment.js",
+    "seed:clear": "node src/seed/seedEquipment.js --clear"
   },
   "keywords": [],
   "author": "",
