@@ -1,6 +1,12 @@
 import { getCollections } from "../config/db.js";
 import { serializeEquipment } from "../utils/serialize.js";
 import { validateEquipmentInput } from "../utils/validateEquipment.js";
+import { ObjectId } from "mongodb";
+
+const parseId = (id) => (/^[a-f\d]{24}$/i.test(id) ? new ObjectId(id) : null);
+
+const notFound = (res) =>
+  res.status(404).json({ success: false, message: "Equipment not found" });
 
 // POST /api/equipment (শুধু Owner)
 export const createEquipment = async (req, res, next) => {
@@ -39,7 +45,7 @@ export const createEquipment = async (req, res, next) => {
   }
 };
 
-// GET /api/equipment/my (শুধু Owner: নিজের equipment)
+// GET /api/equipment/my (শুধু Owner: নিজের সব equipment)
 export const getMyEquipment = async (req, res, next) => {
   try {
     const { equipment } = await getCollections();
@@ -54,6 +60,124 @@ export const getMyEquipment = async (req, res, next) => {
       count: items.length,
       data: items.map(serializeEquipment),
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/equipment/my/:id (শুধু Owner: নিজের একটা equipment, edit পেজের জন্য)
+export const getMyEquipmentById = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
+
+    const { equipment } = await getCollections();
+    const item = await equipment.findOne({
+      _id,
+      "owner.email": req.user.email,
+    });
+    if (!item) return notFound(res);
+
+    res.json({ success: true, data: serializeEquipment(item) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/equipment/:id (লগইন করা যে কেউ)
+// approved হলে সবাই দেখতে পারে; pending/rejected শুধু মালিক ও Admin
+export const getEquipmentById = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
+
+    const { equipment } = await getCollections();
+    const item = await equipment.findOne({ _id });
+
+    const canView =
+      item &&
+      (item.status === "approved" ||
+        item.owner?.email === req.user.email ||
+        req.user.role === "admin");
+    if (!canView) return notFound(res);
+
+    res.json({ success: true, data: serializeEquipment(item) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PUT /api/equipment/:id (শুধু Owner, শুধু নিজের equipment)
+export const updateEquipment = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
+
+    const { errors, data } = validateEquipmentInput(req.body);
+    if (errors.length > 0) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Validation failed", errors });
+    }
+
+    const { equipment } = await getCollections();
+    const filter = { _id, "owner.email": req.user.email };
+
+    const existing = await equipment.findOne(filter, {
+      projection: { status: 1 },
+    });
+    if (!existing) return notFound(res);
+
+    // rejected হলে আবার পর্যালোচনার জন্য pending, বাকি ক্ষেত্রে status অপরিবর্তিত
+    const status = existing.status === "rejected" ? "pending" : existing.status;
+
+    const updated = await equipment.findOneAndUpdate(
+      filter,
+      { $set: { ...data, status, updatedAt: new Date() } },
+      { returnDocument: "after" }
+    );
+    if (!updated) return notFound(res);
+
+    res.json({
+      success: true,
+      message: "Equipment updated successfully",
+      data: serializeEquipment(updated),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/equipment/:id (শুধু Owner, শুধু নিজের equipment)
+export const deleteEquipment = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
+
+    const { equipment, bookings, favorites } = await getCollections();
+
+    const existing = await equipment.findOne(
+      { _id, "owner.email": req.user.email },
+      { projection: { _id: 1 } }
+    );
+    if (!existing) return notFound(res);
+
+    // চলমান booking থাকলে মোছা যাবে না
+    const activeBookings = await bookings.countDocuments({
+      equipmentId: req.params.id,
+      bookingStatus: { $in: ["pending", "confirmed", "active"] },
+    });
+    if (activeBookings > 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Cannot delete equipment that has active bookings",
+      });
+    }
+
+    await equipment.deleteOne({ _id });
+    await favorites.deleteMany({ equipmentId: req.params.id });
+
+    res.json({ success: true, message: "Equipment deleted successfully" });
   } catch (error) {
     next(error);
   }
