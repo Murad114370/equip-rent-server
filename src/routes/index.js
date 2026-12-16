@@ -1,6 +1,8 @@
 import { Router } from "express";
 import healthRoutes from "./health.routes.js";
 import equipmentRoutes from "./equipment.routes.js";
+import adminRoutes from "./admin.routes.js";
+
 
 
 // import authCheckRoutes from "./authCheck.routes.js";
@@ -10,6 +12,7 @@ const router = Router();
 
 router.use("/health", healthRoutes);
 router.use("/equipment", equipmentRoutes);
+router.use("/admin", adminRoutes);
 
 // router.use("/auth-check", authCheckRoutes); // টেস্ট শেষে মুছে ফেলবেন
 
