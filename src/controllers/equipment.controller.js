@@ -1,9 +1,7 @@
 import { getCollections } from "../config/db.js";
 import { serializeEquipment } from "../utils/serialize.js";
 import { validateEquipmentInput } from "../utils/validateEquipment.js";
-import { ObjectId } from "mongodb";
-
-const parseId = (id) => (/^[a-f\d]{24}$/i.test(id) ? new ObjectId(id) : null);
+import { parseId } from "../utils/parseId.js";
 
 const notFound = (res) =>
   res.status(404).json({ success: false, message: "Equipment not found" });
