@@ -3,6 +3,7 @@ import {
   createEquipment,
   deleteEquipment,
   getEquipmentById,
+  getFeaturedEquipment,
   getMyEquipment,
   getMyEquipmentById,
   updateEquipment,
@@ -12,7 +13,9 @@ import { verifyOwner } from "../middlewares/verifyRoles.js";
 
 const router = Router();
 
-// গুরুত্বপূর্ণ: স্থির পাথ (/my, পরে /featured) সবসময় /:id-এর আগে বসবে
+// স্থির পাথগুলো সবসময় /:id-এর আগে
+router.get("/featured", getFeaturedEquipment); // public, কোনো টোকেন লাগে না
+
 router.get("/my", verifyToken, verifyOwner, getMyEquipment);
 router.get("/my/:id", verifyToken, verifyOwner, getMyEquipmentById);
 
