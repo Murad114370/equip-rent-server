@@ -2,6 +2,8 @@ import { getCollections } from "../config/db.js";
 import { serializeEquipment } from "../utils/serialize.js";
 import { validateEquipmentInput } from "../utils/validateEquipment.js";
 import { parseId } from "../utils/parseId.js";
+import { activeBookingFilter } from "../utils/availability.js";
+
 
 const STATUSES = ["pending", "approved", "rejected"];
 const REVIEW_STATUSES = ["approved", "rejected"];
@@ -103,9 +105,9 @@ export const deleteEquipment = async (req, res, next) => {
     const existing = await equipment.findOne({ _id }, { projection: { _id: 1 } });
     if (!existing) return notFound(res);
 
-    const activeBookings = await bookings.countDocuments({
+       const activeBookings = await bookings.countDocuments({
       equipmentId: req.params.id,
-      bookingStatus: { $in: ["pending", "confirmed", "active"] },
+      ...activeBookingFilter(),
     });
     if (activeBookings > 0) {
       return res.status(409).json({

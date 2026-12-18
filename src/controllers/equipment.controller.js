@@ -2,6 +2,21 @@ import { getCollections } from "../config/db.js";
 import { serializeEquipment } from "../utils/serialize.js";
 import { validateEquipmentInput } from "../utils/validateEquipment.js";
 import { parseId } from "../utils/parseId.js";
+import { activeBookingFilter } from "../utils/availability.js";
+
+const FEATURED_LIMIT = 6;
+
+// কার্ডে যা লাগে শুধু তা-ই পাঠাই, response ছোট থাকে
+const FEATURED_PROJECTION = {
+  name: 1,
+  category: 1,
+  location: 1,
+  rentalPrice: 1,
+  rentalType: 1,
+  availableQuantity: 1,
+  image: 1,
+  status: 1,
+};
 
 const notFound = (res) =>
   res.status(404).json({ success: false, message: "Equipment not found" });
@@ -161,9 +176,9 @@ export const deleteEquipment = async (req, res, next) => {
     if (!existing) return notFound(res);
 
     // চলমান booking থাকলে মোছা যাবে না
-    const activeBookings = await bookings.countDocuments({
+        const activeBookings = await bookings.countDocuments({
       equipmentId: req.params.id,
-      bookingStatus: { $in: ["pending", "confirmed", "active"] },
+      ...activeBookingFilter(),
     });
     if (activeBookings > 0) {
       return res.status(409).json({
@@ -176,6 +191,28 @@ export const deleteEquipment = async (req, res, next) => {
     await favorites.deleteMany({ equipmentId: req.params.id });
 
     res.json({ success: true, message: "Equipment deleted successfully" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/equipment/featured (সবার জন্য খোলা)
+// অ্যাসাইনমেন্টের শর্ত: ৬টা approved equipment, MongoDB limit দিয়ে
+export const getFeaturedEquipment = async (req, res, next) => {
+  try {
+    const { equipment } = await getCollections();
+
+    const items = await equipment
+      .find({ status: "approved" }, { projection: FEATURED_PROJECTION })
+      .sort({ createdAt: -1 })
+      .limit(FEATURED_LIMIT)
+      .toArray();
+
+    res.json({
+      success: true,
+      count: items.length,
+      data: items.map(serializeEquipment),
+    });
   } catch (error) {
     next(error);
   }
