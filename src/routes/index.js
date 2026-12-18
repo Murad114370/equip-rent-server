@@ -3,6 +3,8 @@ import healthRoutes from "./health.routes.js";
 import equipmentRoutes from "./equipment.routes.js";
 import adminRoutes from "./admin.routes.js";
 import favoritesRoutes from "./favorites.routes.js";
+import bookingsRoutes from "./bookings.routes.js";
+
 
 
 
@@ -16,6 +18,7 @@ router.use("/health", healthRoutes);
 router.use("/equipment", equipmentRoutes);
 router.use("/admin", adminRoutes);
 router.use("/favorites", favoritesRoutes);
+router.use("/bookings", bookingsRoutes);
 
 // router.use("/auth-check", authCheckRoutes); // টেস্ট শেষে মুছে ফেলবেন
 
