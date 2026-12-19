@@ -8,6 +8,7 @@ import {
   getMyEquipmentById,
   updateEquipment,
   getEquipmentAvailability,
+  getAllEquipment,
 } from "../controllers/equipment.controller.js";
 import { verifyToken } from "../middlewares/verifyToken.js";
 import { verifyOwner } from "../middlewares/verifyRoles.js";
@@ -15,6 +16,8 @@ import { verifyOwner } from "../middlewares/verifyRoles.js";
 const router = Router();
 
 // স্থির পাথগুলো সবসময় /:id-এর আগে
+// Public: সব approved equipment (search, filter, sort, pagination)
+router.get("/", getAllEquipment);
 router.get("/featured", getFeaturedEquipment); // public, কোনো টোকেন লাগে না
 
 router.get("/my", verifyToken, verifyOwner, getMyEquipment);
