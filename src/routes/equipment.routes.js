@@ -7,6 +7,7 @@ import {
   getMyEquipment,
   getMyEquipmentById,
   updateEquipment,
+  getEquipmentAvailability,
 } from "../controllers/equipment.controller.js";
 import { verifyToken } from "../middlewares/verifyToken.js";
 import { verifyOwner } from "../middlewares/verifyRoles.js";
@@ -22,6 +23,7 @@ router.get("/my/:id", verifyToken, verifyOwner, getMyEquipmentById);
 router.post("/", verifyToken, verifyOwner, createEquipment);
 
 router.get("/:id", verifyToken, getEquipmentById);
+router.get("/:id/availability", verifyToken, getEquipmentAvailability);
 router.put("/:id", verifyToken, verifyOwner, updateEquipment);
 router.delete("/:id", verifyToken, verifyOwner, deleteEquipment);
 

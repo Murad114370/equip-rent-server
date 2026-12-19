@@ -2,7 +2,12 @@ import { getCollections } from "../config/db.js";
 import { serializeEquipment } from "../utils/serialize.js";
 import { validateEquipmentInput } from "../utils/validateEquipment.js";
 import { parseId } from "../utils/parseId.js";
-import { activeBookingFilter } from "../utils/availability.js";
+import {
+  activeBookingFilter,
+  getPeakForRange,
+  getReservedPeak,
+} from "../utils/availability.js";
+import { DAY_MS, MAX_RENTAL_DAYS, parseDateOnly } from "../utils/pricing.js";
 
 const FEATURED_LIMIT = 6;
 
@@ -58,20 +63,35 @@ export const createEquipment = async (req, res, next) => {
   }
 };
 
-// GET /api/equipment/my (শুধু Owner: নিজের সব equipment)
-export const getMyEquipment = async (req, res, next) => {
+// GET /api/equipment/:id (লগইন করা যে কেউ)
+// approved হলে সবাই দেখতে পারে; pending/rejected শুধু মালিক ও Admin
+export const getEquipmentById = async (req, res, next) => {
   try {
-    const { equipment } = await getCollections();
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
 
-    const items = await equipment
-      .find({ "owner.email": req.user.email })
-      .sort({ createdAt: -1 })
-      .toArray();
+    const { equipment, bookings } = await getCollections();
+    const item = await equipment.findOne({ _id });
+
+    const canView =
+      item &&
+      (item.status === "approved" ||
+        item.owner?.email === req.user.email ||
+        req.user.role === "admin");
+    if (!canView) return notFound(res);
+
+    const reserved = await getReservedPeak(bookings, req.params.id);
 
     res.json({
       success: true,
-      count: items.length,
-      data: items.map(serializeEquipment),
+      data: {
+        ...serializeEquipment(item),
+        availability: {
+          stock: item.availableQuantity,
+          reserved,
+          available: Math.max(0, item.availableQuantity - reserved),
+        },
+      },
     });
   } catch (error) {
     next(error);
@@ -212,6 +232,49 @@ export const getFeaturedEquipment = async (req, res, next) => {
       success: true,
       count: items.length,
       data: items.map(serializeEquipment),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/equipment/:id/availability?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
+export const getEquipmentAvailability = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
+
+    const start = parseDateOnly(req.query.startDate);
+    const end = parseDateOnly(req.query.endDate);
+    if (!start || !end || end < start) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid startDate and endDate are required",
+      });
+    }
+    if ((end - start) / DAY_MS > MAX_RENTAL_DAYS) {
+      return res.status(400).json({
+        success: false,
+        message: `Date range cannot exceed ${MAX_RENTAL_DAYS} days`,
+      });
+    }
+
+    const { equipment, bookings } = await getCollections();
+    const item = await equipment.findOne(
+      { _id, status: "approved" },
+      { projection: { availableQuantity: 1 } }
+    );
+    if (!item) return notFound(res);
+
+    const reserved = await getPeakForRange(bookings, req.params.id, start, end);
+
+    res.json({
+      success: true,
+      data: {
+        stock: item.availableQuantity,
+        reserved,
+        available: Math.max(0, item.availableQuantity - reserved),
+      },
     });
   } catch (error) {
     next(error);
