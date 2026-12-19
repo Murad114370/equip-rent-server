@@ -73,3 +73,38 @@ export async function getReservedPeak(bookings, equipmentId, now = new Date()) {
 
   return peakUsage(rows, new Date(Math.max(today.getTime(), earliest)), new Date(latest));
 }
+// আজ থেকে ভবিষ্যতে চলমান booking আছে এমন সব equipment-এর
+// সর্বোচ্চ আটকানো ইউনিট: Map<equipmentId(string), সংখ্যা>
+export async function getReservedMap(bookings, now = new Date()) {
+  const today = parseDateOnly(todayInDhaka());
+
+  const rows = await bookings
+    .find(
+      { endDate: { $gte: today }, ...activeBookingFilter(now) },
+      { projection: { equipmentId: 1, quantity: 1, startDate: 1, endDate: 1 } }
+    )
+    .toArray();
+
+  const byEquipment = new Map();
+  for (const row of rows) {
+    const list = byEquipment.get(row.equipmentId);
+    if (list) list.push(row);
+    else byEquipment.set(row.equipmentId, [row]);
+  }
+
+  const reserved = new Map();
+  for (const [equipmentId, list] of byEquipment) {
+    const earliest = Math.min(...list.map((r) => r.startDate.getTime()));
+    const latest = Math.max(...list.map((r) => r.endDate.getTime()));
+    reserved.set(
+      equipmentId,
+      peakUsage(
+        list,
+        new Date(Math.max(today.getTime(), earliest)),
+        new Date(latest)
+      )
+    );
+  }
+
+  return reserved;
+}
