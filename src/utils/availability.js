@@ -1,4 +1,4 @@
-import { DAY_MS } from "./pricing.js";
+import { DAY_MS, parseDateOnly, todayInDhaka } from "./pricing.js";
 
 export const HOLD_MINUTES = 30;
 
@@ -23,4 +23,53 @@ export function peakUsage(bookings, start, end) {
     peak = Math.max(peak, used);
   }
   return peak;
+}
+
+const BOOKING_PROJECTION = { quantity: 1, startDate: 1, endDate: 1 };
+
+// নির্দিষ্ট তারিখ-পরিসরে সর্বোচ্চ কয়টা ইউনিট আটকানো
+export async function getPeakForRange(
+  bookings,
+  equipmentId,
+  start,
+  end,
+  now = new Date()
+) {
+  const rows = await bookings
+    .find(
+      {
+        equipmentId,
+        startDate: { $lte: end },
+        endDate: { $gte: start },
+        ...activeBookingFilter(now),
+      },
+      { projection: BOOKING_PROJECTION }
+    )
+    .toArray();
+
+  return peakUsage(rows, start, end);
+}
+
+// আজ থেকে ভবিষ্যতের যেকোনো দিনে সর্বোচ্চ কয়টা ইউনিট আটকানো
+// (মোট stock থেকে এটা বাদ দিলে "যেকোনো তারিখে নিশ্চিত খালি" সংখ্যা পাওয়া যায়)
+export async function getReservedPeak(bookings, equipmentId, now = new Date()) {
+  const today = parseDateOnly(todayInDhaka());
+
+  const rows = await bookings
+    .find(
+      {
+        equipmentId,
+        endDate: { $gte: today },
+        ...activeBookingFilter(now),
+      },
+      { projection: BOOKING_PROJECTION }
+    )
+    .toArray();
+
+  if (rows.length === 0) return 0;
+
+  const earliest = Math.min(...rows.map((r) => r.startDate.getTime()));
+  const latest = Math.max(...rows.map((r) => r.endDate.getTime()));
+
+  return peakUsage(rows, new Date(Math.max(today.getTime(), earliest)), new Date(latest));
 }

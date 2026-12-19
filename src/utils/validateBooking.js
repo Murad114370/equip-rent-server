@@ -23,6 +23,12 @@ export function validateBookingInput(body = {}) {
     if (body.startDate < todayInDhaka()) {
       errors.push("Start date cannot be in the past");
     }
+    if (
+      (startDate - parseDateOnly(todayInDhaka())) / DAY_MS >
+      MAX_RENTAL_DAYS
+    ) {
+      errors.push("Bookings can be made up to one year in advance");
+    }
     if (endDate < startDate) {
       errors.push("End date cannot be before the start date");
     } else if ((endDate - startDate) / DAY_MS > MAX_RENTAL_DAYS) {
