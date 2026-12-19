@@ -64,6 +64,45 @@ export const createEquipment = async (req, res, next) => {
 };
 
 // GET /api/equipment/:id (লগইন করা যে কেউ)
+// GET /api/equipment/my (শুধু Owner: নিজের সব equipment)
+export const getMyEquipment = async (req, res, next) => {
+  try {
+    const { equipment } = await getCollections();
+
+    const items = await equipment
+      .find({ "owner.email": req.user.email })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    res.json({
+      success: true,
+      count: items.length,
+      data: items.map(serializeEquipment),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/equipment/my/:id (শুধু Owner: নিজের একটা equipment, edit পেজের জন্য)
+export const getMyEquipmentById = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) return notFound(res);
+
+    const { equipment } = await getCollections();
+    const item = await equipment.findOne({
+      _id,
+      "owner.email": req.user.email,
+    });
+    if (!item) return notFound(res);
+
+    res.json({ success: true, data: serializeEquipment(item) });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // approved হলে সবাই দেখতে পারে; pending/rejected শুধু মালিক ও Admin
 export const getEquipmentById = async (req, res, next) => {
   try {
@@ -93,48 +132,6 @@ export const getEquipmentById = async (req, res, next) => {
         },
       },
     });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// GET /api/equipment/my/:id (শুধু Owner: নিজের একটা equipment, edit পেজের জন্য)
-export const getMyEquipmentById = async (req, res, next) => {
-  try {
-    const _id = parseId(req.params.id);
-    if (!_id) return notFound(res);
-
-    const { equipment } = await getCollections();
-    const item = await equipment.findOne({
-      _id,
-      "owner.email": req.user.email,
-    });
-    if (!item) return notFound(res);
-
-    res.json({ success: true, data: serializeEquipment(item) });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// GET /api/equipment/:id (লগইন করা যে কেউ)
-// approved হলে সবাই দেখতে পারে; pending/rejected শুধু মালিক ও Admin
-export const getEquipmentById = async (req, res, next) => {
-  try {
-    const _id = parseId(req.params.id);
-    if (!_id) return notFound(res);
-
-    const { equipment } = await getCollections();
-    const item = await equipment.findOne({ _id });
-
-    const canView =
-      item &&
-      (item.status === "approved" ||
-        item.owner?.email === req.user.email ||
-        req.user.role === "admin");
-    if (!canView) return notFound(res);
-
-    res.json({ success: true, data: serializeEquipment(item) });
   } catch (error) {
     next(error);
   }
