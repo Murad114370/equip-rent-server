@@ -4,6 +4,8 @@ import equipmentRoutes from "./equipment.routes.js";
 import adminRoutes from "./admin.routes.js";
 import favoritesRoutes from "./favorites.routes.js";
 import bookingsRoutes from "./bookings.routes.js";
+import paymentsRoutes from "./payments.routes.js";
+
 
 
 
@@ -19,6 +21,7 @@ router.use("/equipment", equipmentRoutes);
 router.use("/admin", adminRoutes);
 router.use("/favorites", favoritesRoutes);
 router.use("/bookings", bookingsRoutes);
+router.use("/payments", paymentsRoutes);
 
 // router.use("/auth-check", authCheckRoutes); // টেস্ট শেষে মুছে ফেলবেন
 

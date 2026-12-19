@@ -3,6 +3,8 @@ import cors from "cors";
 import routes from "./routes/index.js";
 import { notFound } from "./middlewares/notFound.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
+import { handleStripeWebhook } from "./controllers/payments.controller.js";
+
 
 const app = express();
 
@@ -23,6 +25,13 @@ app.use(
     credentials: true,
   })
 );
+
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  handleStripeWebhook
+);
+
 app.use(express.json());
 
 app.get("/", (req, res) => {
