@@ -32,3 +32,15 @@ export function calculateRental({
 
   return { days, units, totalAmount: rentalPrice * units * quantity };
 }
+
+// Stripe পেজে দেখানোর জন্য: "25 Dec 2026 → 28 Dec 2026"
+export const formatDateRange = (start, end) => {
+  const fmt = (d) =>
+    d.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  return `${fmt(start)} → ${fmt(end)}`;
+};
