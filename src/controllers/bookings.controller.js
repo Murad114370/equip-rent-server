@@ -8,7 +8,8 @@ import {
   HOLD_MINUTES,
   peakUsage,
 } from "../utils/availability.js";
-import { serializeBookingListItem } from "../utils/bookingStatus.js";
+import { serializeBookingForStaff, serializeBookingListItem } from "../utils/bookingStatus.js";
+import { buildPagination, parsePaging } from "../utils/pagination.js";
 
 
 // বারবার index বানানো এড়াতে একবারই চালাই
@@ -158,6 +159,40 @@ export const getMyBookings = async (req, res, next) => {
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/bookings/owner?page=1&limit=10 (শুধু Owner: নিজের equipment-এর booking)
+export const getOwnerBookings = async (req, res, next) => {
+  try {
+    const { page, limit } = parsePaging(req.query);
+    const { bookings } = await getCollections();
+    await ensureIndexes(bookings);
+
+    const now = new Date();
+    const filter = {
+      ownerEmail: req.user.email,
+      // পেমেন্ট না করে মেয়াদ ফুরানো booking Owner-কে দেখাই না
+      $nor: [{ bookingStatus: "pending", holdExpiresAt: { $lte: now } }],
+    };
+
+    const [total, rows] = await Promise.all([
+      bookings.countDocuments(filter),
+      bookings
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .toArray(),
+    ]);
+
+    res.json({
+      success: true,
+      data: rows.map((row) => serializeBookingForStaff(row, now)),
+      pagination: buildPagination(page, limit, total),
     });
   } catch (error) {
     next(error);
