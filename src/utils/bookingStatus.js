@@ -45,3 +45,24 @@ export function serializeBookingListItem(doc, now = new Date()) {
     createdAt: doc.createdAt,
   };
 }
+
+// Admin যে অবস্থাগুলোতে booking cancel করতে পারে
+export const CANCELLABLE_STATUSES = ["pending", "expired", "confirmed"];
+
+// Owner ও Admin-এর তালিকার জন্য (Customer ও Owner-এর তথ্যসহ)
+export function serializeBookingForStaff(doc, now = new Date()) {
+  const base = serializeBookingListItem(doc, now);
+
+  return {
+    ...base,
+    days: doc.days,
+    customerName: doc.customerName,
+    customerEmail: doc.customerEmail,
+    contactNumber: doc.contactNumber,
+    deliveryAddress: doc.deliveryAddress,
+    notes: doc.notes ?? "",
+    ownerName: doc.ownerName,
+    ownerEmail: doc.ownerEmail,
+    cancellable: CANCELLABLE_STATUSES.includes(base.bookingStatus),
+  };
+}
