@@ -3,6 +3,14 @@ import { serializeEquipment } from "../utils/serialize.js";
 import { validateEquipmentInput } from "../utils/validateEquipment.js";
 import { parseId } from "../utils/parseId.js";
 import { activeBookingFilter } from "../utils/availability.js";
+import { getStripe } from "../config/stripe.js";
+import { httpError } from "../utils/httpError.js";
+import { buildPagination, parsePaging } from "../utils/pagination.js";
+import {
+  CANCELLABLE_STATUSES,
+  getDisplayStatus,
+  serializeBookingForStaff,
+} from "../utils/bookingStatus.js";
 
 
 const STATUSES = ["pending", "approved", "rejected"];
@@ -121,6 +129,142 @@ export const deleteEquipment = async (req, res, next) => {
 
     res.json({ success: true, message: "Equipment deleted successfully" });
   } catch (error) {
+    next(error);
+  }
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const isStripeError = (error) =>
+  typeof error?.type === "string" && error.type.startsWith("Stripe");
+
+// GET /api/admin/bookings?page=1&limit=10&search=...
+export const getAllBookings = async (req, res, next) => {
+  try {
+    const { page, limit } = parsePaging(req.query);
+    const { bookings } = await getCollections();
+
+    const search =
+      typeof req.query.search === "string"
+        ? req.query.search.trim().slice(0, 60)
+        : "";
+
+    const filter = search
+      ? {
+          $or: [
+            "equipmentName",
+            "customerName",
+            "customerEmail",
+            "ownerName",
+            "ownerEmail",
+          ].map((field) => ({
+            [field]: { $regex: escapeRegex(search), $options: "i" },
+          })),
+        }
+      : {};
+
+    const [total, rows] = await Promise.all([
+      bookings.countDocuments(filter),
+      bookings
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .toArray(),
+    ]);
+
+    const now = new Date();
+
+    res.json({
+      success: true,
+      data: rows.map((row) => serializeBookingForStaff(row, now)),
+      pagination: buildPagination(page, limit, total),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PATCH /api/admin/bookings/:id/cancel
+// paid হলে Stripe-এ refund, unpaid হলে শুধু cancel
+export const cancelBooking = async (req, res, next) => {
+  try {
+    const _id = parseId(req.params.id);
+    if (!_id) throw httpError(404, "Booking not found");
+
+    const { bookings, payments } = await getCollections();
+    const booking = await bookings.findOne({ _id });
+    if (!booking) throw httpError(404, "Booking not found");
+
+    const now = new Date();
+    const displayStatus = getDisplayStatus(booking, now);
+    if (!CANCELLABLE_STATUSES.includes(displayStatus)) {
+      throw httpError(409, `A ${displayStatus} booking cannot be cancelled`);
+    }
+
+    const changes = {
+      bookingStatus: "cancelled",
+      cancelledAt: now,
+      cancelledBy: req.user.email,
+      updatedAt: now,
+    };
+    let message;
+
+    if (booking.paymentStatus === "paid") {
+      const payment = await payments.findOne({ bookingId: req.params.id });
+      if (!payment?.transactionId?.startsWith("pi_")) {
+        throw httpError(409, "No refundable Stripe payment found for this booking");
+      }
+
+      try {
+        await getStripe().refunds.create(
+          { payment_intent: payment.transactionId },
+          { idempotencyKey: `refund-${req.params.id}` }
+        );
+      } catch (error) {
+        // আগেই refund হয়ে থাকলে আবার চেষ্টা বাধা নয়
+        if (error?.code !== "charge_already_refunded") throw error;
+      }
+
+      await payments.updateOne(
+        { _id: payment._id },
+        { $set: { status: "refunded", refundedAt: now } }
+      );
+      changes.paymentStatus = "refunded";
+      message = "Booking cancelled and payment refunded";
+    } else {
+      // খোলা Stripe session থাকলে বন্ধ করি, যাতে পরে কেউ পেমেন্ট না করে
+      if (booking.stripeSessionId) {
+        try {
+          await getStripe().checkout.sessions.expire(booking.stripeSessionId);
+        } catch {
+          // আগেই শেষ বা মেয়াদোত্তীর্ণ হয়ে থাকলে সমস্যা নেই
+        }
+      }
+      changes.paymentStatus = "failed";
+      message = "Booking cancelled";
+    }
+
+    const updated = await bookings.findOneAndUpdate(
+      { _id, bookingStatus: { $in: ["pending", "confirmed"] } },
+      { $set: changes, $unset: { holdExpiresAt: "" } },
+      { returnDocument: "after" }
+    );
+    if (!updated) throw httpError(409, "This booking was already updated");
+
+    res.json({
+      success: true,
+      message,
+      data: serializeBookingForStaff(updated, now),
+    });
+  } catch (error) {
+    if (isStripeError(error)) {
+      console.error("Stripe error:", error.message);
+      return res.status(502).json({
+        success: false,
+        message: `Payment provider error: ${error.message}`,
+      });
+    }
     next(error);
   }
 };
