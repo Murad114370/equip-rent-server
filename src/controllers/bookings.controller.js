@@ -8,6 +8,8 @@ import {
   HOLD_MINUTES,
   peakUsage,
 } from "../utils/availability.js";
+import { serializeBookingListItem } from "../utils/bookingStatus.js";
+
 
 // বারবার index বানানো এড়াতে একবারই চালাই
 let indexesReady = null;
@@ -118,6 +120,44 @@ export const createBooking = async (req, res, next) => {
       success: true,
       message: "Booking created",
       data: serializeBooking({ _id: result.insertedId, ...doc }),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/bookings/my?page=1&limit=10 (শুধু Customer: নিজের booking)
+export const getMyBookings = async (req, res, next) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+
+    const { bookings } = await getCollections();
+    await ensureIndexes(bookings);
+
+    const filter = { customerEmail: req.user.email };
+
+    const [total, rows] = await Promise.all([
+      bookings.countDocuments(filter),
+      bookings
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .toArray(),
+    ]);
+
+    const now = new Date();
+
+    res.json({
+      success: true,
+      data: rows.map((row) => serializeBookingListItem(row, now)),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
     });
   } catch (error) {
     next(error);
