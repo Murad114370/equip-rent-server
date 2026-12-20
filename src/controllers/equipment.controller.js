@@ -420,3 +420,64 @@ export const getAllEquipment = async (req, res, next) => {
     next(error);
   }
 };
+
+// GET /api/equipment/categories (Public): ক্যাটাগরি অনুযায়ী approved equipment-এর সংখ্যা
+export const getCategoryCounts = async (req, res, next) => {
+  try {
+    const { equipment } = await getCollections();
+
+    const rows = await equipment
+      .aggregate([
+        { $match: { status: "approved" } },
+        { $group: { _id: "$category", count: { $sum: 1 } } },
+      ])
+      .toArray();
+
+    const counts = new Map(rows.map((row) => [row._id, row.count]));
+
+    res.json({
+      success: true,
+      data: CATEGORIES.map((name) => ({ name, count: counts.get(name) ?? 0 })),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/equipment/owners (Public): সবচেয়ে বেশি approved listing-ওয়ালা Owner
+// গোপনীয়তা: email কখনো পাঠানো হয় না
+export const getTrustedOwners = async (req, res, next) => {
+  try {
+    const { equipment } = await getCollections();
+
+    const rows = await equipment
+      .aggregate([
+        { $match: { status: "approved", "owner.email": { $exists: true } } },
+        {
+          $group: {
+            _id: "$owner.email",
+            name: { $first: "$owner.name" },
+            image: { $first: "$owner.image" },
+            listings: { $sum: 1 },
+            categories: { $addToSet: "$category" },
+          },
+        },
+        { $sort: { listings: -1, name: 1 } },
+        { $limit: 4 },
+        {
+          $project: {
+            _id: 0,
+            name: 1,
+            image: 1,
+            listings: 1,
+            categoryCount: { $size: "$categories" },
+          },
+        },
+      ])
+      .toArray();
+
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    next(error);
+  }
+};
