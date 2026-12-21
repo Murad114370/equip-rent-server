@@ -32,5 +32,6 @@ export async function getCollections() {
     bookings: db.collection("bookings"),
     payments: db.collection("payments"),
     favorites: db.collection("favorites"),
+    messages: db.collection("messages"),
   };
 }
